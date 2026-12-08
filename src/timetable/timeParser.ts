@@ -95,10 +95,10 @@ export function parseTimeRange(raw: string): ParsedTimeRange | null {
   let inferred = false;
 
   if (startMeridiem && !endMeridiem) {
-    endMeridiem = second.hour < first.hour ? (startMeridiem === 'AM' ? 'PM' : 'AM') : startMeridiem;
+    endMeridiem = (second.hour % 12) < (first.hour % 12) ? (startMeridiem === 'AM' ? 'PM' : 'AM') : startMeridiem;
     inferred = true;
   } else if (!startMeridiem && endMeridiem) {
-    startMeridiem = first.hour > second.hour ? (endMeridiem === 'PM' ? 'AM' : 'PM') : endMeridiem;
+    startMeridiem = (first.hour % 12) > (second.hour % 12) ? (endMeridiem === 'PM' ? 'AM' : 'PM') : endMeridiem;
     inferred = true;
   } else if (!startMeridiem && !endMeridiem) {
     if (first.hour >= 13 || second.hour >= 13) {

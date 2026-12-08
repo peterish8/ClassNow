@@ -19,7 +19,7 @@ internal object LogicalSlotMapper {
         """\b(?:\d{1,2}\s*[:;.]+\s*\d{2}|(?:1[0-2]|[1-9])[ \t]*[0-5]\d\s*[AP]r?m\b)""",
         RegexOption.IGNORE_CASE,
     )
-    private val NUMERIC_DATE = Regex("""\b(?:20\d{2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,2}|\d{1,2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*20\d{2})\b""")
+    private val NUMERIC_DATE = Regex("""\b(?:20\d{2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,2}|\d{1,2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*(?:20\d{2}|\d{2}))\b""")
     private val DURATION_LABEL = Regex("""^\s*\d{1,3}\s*(?:min(?:ute)?s?|mimns?)\.?\s*$""", RegexOption.IGNORE_CASE)
     private val FACULTY_LABEL = Regex("""\bfacu?l?t?y\b""", RegexOption.IGNORE_CASE)
 
@@ -58,7 +58,7 @@ internal object LogicalSlotMapper {
         // Time labels live in the first column (days as columns) or first row (days as rows).
         val timeCells = cells.filter { cell ->
             if (daysAsColumns) {
-                cell.cell.col == 0 && cell.cell.bounds.top >= headerBottom - 2f && TIME_LABEL.containsMatchIn(cell.text)
+                cell.cell.col == 0 && cell.cell.bounds.top >= headerBottom - 2f && (TIME_LABEL.containsMatchIn(cell.text) || DURATION_LABEL.matches(cell.text))
             } else {
                 cell.cell.bounds.bottom <= firstDateTop + 2f && cell.cell.bounds.left >= headerRight - 2f &&
                     (TIME_LABEL.findAll(cell.text).take(2).count() == 2 || DURATION_LABEL.matches(cell.text))
@@ -255,8 +255,8 @@ internal object LogicalSlotMapper {
     /** Re-index anchors by weekday order when every weekday was recognised. */
     private fun orderAnchors(anchors: List<DayAnchor>, warnings: MutableList<String>): List<DayAnchor> {
         if (anchors.isEmpty()) return anchors
-        val indices = anchors.mapNotNull { anchor -> WEEKDAYS.indexOf(anchor.weekday ?: "") }
-        if (indices.size != anchors.size) {
+        val indices = anchors.map { anchor -> WEEKDAYS.indexOf(anchor.weekday ?: "") }
+        if (indices.any { it < 0 } || indices.distinct().size != anchors.size) {
             return anchors.mapIndexed { position, anchor -> anchor.copy(index = position) }
         }
         val sortedByWeekday = anchors.sortedBy { WEEKDAYS.indexOf(it.weekday ?: "") }
@@ -316,7 +316,7 @@ internal object LogicalSlotMapper {
 
     /** Each visual line that contains a time is one period label. */
     private fun labelLines(cell: MappedCell): List<String> {
-        val lines = cell.lines.filter { TIME_LABEL.containsMatchIn(it) }
+        val lines = cell.lines.filter { TIME_LABEL.containsMatchIn(it) || DURATION_LABEL.matches(it) }
         return lines.map { it.replace(Regex("\\s+"), " ").trim() }
     }
 }

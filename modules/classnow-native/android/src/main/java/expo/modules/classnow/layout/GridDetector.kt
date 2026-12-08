@@ -46,8 +46,8 @@ internal object GridDetector {
         val warnings = mutableListOf<String>()
 
         if ((strategy == "auto" || strategy == "dark") && vertical.size >= 3 && horizontal.size >= 3) {
-            val xs = vertical.distinct().sorted().map { it.toFloat() }
-            val ys = horizontal.distinct().sorted().map { it.toFloat() }
+            val xs = extendOuter(vertical.distinct().sorted().map { it.toFloat() }, tokens, width, true)
+            val ys = extendOuter(horizontal.distinct().sorted().map { it.toFloat() }, tokens, height, false)
             if (xs.size >= 3 && ys.size >= 3) {
                 val cells = buildCells(xs, ys, dark, dark, width, height, warnings)
                 if (cells.isNotEmpty()) {
@@ -61,8 +61,8 @@ internal object GridDetector {
         val verticalContrast = contrastRules(luminance, width, height, vertical = true)
         val horizontalContrast = contrastRules(luminance, width, height, vertical = false)
         if (strategy != "text" && verticalContrast.first.size >= 3 && horizontalContrast.first.size >= 3) {
-            val xs = verticalContrast.first.map(Int::toFloat)
-            val ys = horizontalContrast.first.map(Int::toFloat)
+            val xs = extendOuter(verticalContrast.first.map(Int::toFloat), tokens, width, true)
+            val ys = extendOuter(horizontalContrast.first.map(Int::toFloat), tokens, height, false)
             val cells = buildCells(xs, ys, verticalContrast.second, horizontalContrast.second, width, height, warnings)
             if (cells.isNotEmpty()) return DetectedGrid(xs, ys, cells, "wired", warnings)
         }
@@ -276,7 +276,7 @@ internal object GridDetector {
     ): List<GridCell> {
         val rows = ys.size - 1
         val cols = xs.size - 1
-        if (rows < 2 || cols < 2) return emptyList()
+        if (rows < 2 || cols < 2 || rows > 80 || cols > 40 || rows * cols > 2400) return emptyList()
         // rightMerge[r][c] == no vertical rule between (r,c) and (r,c+1)
         val rightMerge = Array(rows) { BooleanArray(cols - 1) }
         val downMerge = Array(rows - 1) { BooleanArray(cols) }
@@ -342,6 +342,26 @@ internal object GridDetector {
         return total > 0 && hits.toFloat() / total >= BOUNDARY_COVERAGE
     }
 
+    // A screenshot may omit its exterior rules. Only extend the grid where
+    // OCR proves text exists outside it; do not fill arbitrary page margins.
+    private fun extendOuter(lines: List<Float>, tokens: List<OcrBounds>, size: Int, horizontal: Boolean): List<Float> {
+        if (lines.size < 2 || tokens.isEmpty()) return lines
+        val first = lines.first()
+        val last = lines.last()
+        val low = tokens.filter { (if (horizontal) it.centerX else it.centerY) < first - 5f }
+        val high = tokens.filter { (if (horizontal) it.centerX else it.centerY) > last + 5f }
+        val result = lines.toMutableList()
+        if (low.size >= 2) {
+            val edge = (low.minOf { if (horizontal) it.left else it.top } - 5f).coerceAtLeast(0f)
+            if (first - edge >= 12f) result.add(0, edge)
+        }
+        if (high.size >= 2) {
+            val edge = (high.maxOf { if (horizontal) it.right else it.bottom } + 5f).coerceAtMost(size - 1f)
+            if (edge - last >= 12f) result.add(edge)
+        }
+        return result
+    }
+
     private fun borderlessAnchors(tokens: List<OcrBounds>, width: Int, height: Int): Pair<List<Float>, List<Float>>? {
         if (tokens.size < 4) return null
         val lefts = tokens.map { it.left }
@@ -350,7 +370,7 @@ internal object GridDetector {
         val bottoms = tokens.map { it.bottom }
         val xs = clusterValues(lefts + rights, tolerance = 6f).ifEmpty { return null }
         val ys = clusterValues(tops + bottoms, tolerance = 5f).ifEmpty { return null }
-        if (xs.size < 3 || ys.size < 3) return null
+        if (xs.size < 3 || ys.size < 3 || xs.size > 41 || ys.size > 81 || (xs.size - 1) * (ys.size - 1) > 2400) return null
         return xs to ys
     }
 

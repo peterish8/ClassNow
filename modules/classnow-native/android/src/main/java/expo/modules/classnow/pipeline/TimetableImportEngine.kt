@@ -166,7 +166,8 @@ internal class TimetableImportEngine(private val ocr: OcrEngine) {
             if (model.days.isEmpty() || model.regions.isEmpty()) return -100f
             val assigned = model.cells.flatMap { it.tokens }.map { it.id }.toSet().size
             val coverage = assigned.toFloat() / tokens.size.coerceAtLeast(1)
-            val usable = model.regions.count { it.days.isNotEmpty() && (it.timeFrom >= 0 || it.allDay) }
+            val inlineTime = Regex("""\\d{1,2}[:;.]\\d{2}.*[-–—].*\\d{1,2}[:;.]\\d{2}""")
+            val usable = model.regions.count { it.days.isNotEmpty() && (it.timeFrom >= 0 || it.allDay || inlineTime.containsMatchIn(it.subjectText)) }
             val ratio = usable.toFloat() / model.regions.size.coerceAtLeast(1)
             val geometry = model.regions.map { it.geometryConfidence }.average().toFloat()
             return 3f * coverage + 4f * ratio + geometry +
@@ -184,7 +185,8 @@ internal class TimetableImportEngine(private val ocr: OcrEngine) {
                 alternatives.add(mapGrid(grid))
             }
         }
-        val best = alternatives.maxByOrNull { score(it) } ?: primary
+        val candidate = alternatives.maxByOrNull { score(it) } ?: primary
+        val best = if (score(candidate) > score(primary) + 0.35f) candidate else primary
         if (best !== primary) warnings.add("Used an alternative table layout inferred from the same OCR text. Review the mapping.")
         warnings.addAll(best.warnings)
         return best
