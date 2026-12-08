@@ -256,52 +256,17 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
       setBusy(true);
       const dictionary = CorrectionDictionary.fromJSON(engine().loadDictionary());
 
-      // Gemini Nano goes first once it has been downloaded on this device; the
-      // pixel pipeline only runs when Nano is unavailable or returns nothing.
-      const runNano = async (): Promise<boolean> => {
-        const parsed = parseNanoDocument(await engine().scanNano(image, monday()), monday(), dictionary);
-        if (!parsed.week.events.length) return false;
-        showDraft(parsed.week, parsed.warnings, image, null, parsed);
-        return true;
-      };
-
-      const runPixelScan = async (): Promise<{ document: ScanDocument; warnings: string[] } | null> => {
+      // Bundled OCR is the only automatic import path; no AICore dependency.
+      try {
         const document = JSON.parse(await engine().scan(image)) as ScanDocument;
         const parsed = parseDocument(document, monday(), dictionary);
         const assessment = evaluateImport(parsed);
-        const empty = assessment.status === 'UNREADABLE_IMAGE' || assessment.status === 'UNSUPPORTED_LAYOUT' || !parsed.week.events.length;
-        if (empty) return { document, warnings: assessment.warnings };
-        showDraft(parsed.week, parsed.warnings, image, document, parsed);
-        return null;
-      };
-
-      const currentNano = JSON.parse(await engine().nanoStatus()) as NanoStatus;
-      setNano(currentNano);
-      const nanoReady = currentNano.status === 'available' && currentNano.enabled;
-      let nanoError: string | null = null;
-      if (nanoReady) {
-        try {
-          if (await runNano()) return;
-        } catch (error) {
-          console.warn('[ClassNow Gemini Nano]', error);
-          nanoError = message(error);
-        }
-      }
-
-      try {
-        const failed = await runPixelScan();
-        if (failed) {
-          const extra = nanoError
-            ? [`Gemini Nano could not read this image: ${nanoError}`]
-            : currentNano.status === 'downloadable'
-              ? ['Download Gemini Nano in Settings to read tricky timetables.']
-              : [];
-          showDraft(
-            { week: 1, startDate: monday(), events: [] },
-            ['Automatic extraction could not identify the timetable. Use the image to enter the schedule manually.', ...extra, ...failed.warnings],
-            image,
-            failed.document,
-          );
+        if (parsed.week.events.length) {
+          showDraft(parsed.week, parsed.warnings, image, document, parsed);
+        } else {
+          showDraft({ week: 1, startDate: monday(), events: [] },
+            ['Automatic extraction could not identify the timetable. Use the image to enter the schedule manually.', ...assessment.warnings],
+            image, document);
         }
       } catch (error) {
         console.warn('[ClassNow OCR scan]', error);
@@ -839,6 +804,8 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
               <Field label="Subject" value={edit.subject} onChangeText={value => setEdit({ ...edit, subject: value })} />
               <View style={{ height: 10 }} />
               <Field label="Faculty (optional)" value={edit.faculty} onChangeText={value => setEdit({ ...edit, faculty: value })} />
+              <View style={{ height: 10 }} />
+              <Field label="Room (optional)" value={edit.room ?? ''} onChangeText={value => setEdit({ ...edit, room: value })} />
               <View style={{ height: 10 }} />
               <Field label="Date · YYYY-MM-DD" value={edit.date} onChangeText={value => setEdit({ ...edit, date: value })} />
               <View style={{ height: 10 }} />

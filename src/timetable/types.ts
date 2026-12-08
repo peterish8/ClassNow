@@ -11,6 +11,7 @@ export type Event = {
   end: string;
   type: Kind;
   subtitle?: string;
+  room?: string;
 };
 
 export type Week = { week: number; startDate: string; events: Event[] };
@@ -111,6 +112,7 @@ export type ReviewItem = {
   date: string;
   subject: string;
   faculty: string;
+  room?: string;
   type: Kind;
   start: string;
   end: string;

@@ -107,7 +107,7 @@ export function parseTimeRange(raw: string): ParsedTimeRange | null {
       const morning = first.hour >= 8 && first.hour <= 11;
       startMeridiem = morning ? 'AM' : 'PM';
       endMeridiem = second.hour > first.hour ? startMeridiem : 'PM';
-      if (endMeridiem === 'AM' && second.hour >= 8) endMeridiem = 'PM';
+      // Keep ascending morning ranges in the morning.
       inferred = true;
     }
   }
@@ -116,6 +116,7 @@ export function parseTimeRange(raw: string): ParsedTimeRange | null {
   const end = to24(second.hour, second.minute, endMeridiem);
   if (!start || !end) return null;
   if (minutesOf(start) >= minutesOf(end)) {
+    if (first.meridiem && second.meridiem) return null;
     // Endpoint ordering is broken: recover only when a plausible afternoon fix exists.
     const fixedEnd = to24(second.hour, second.minute, endMeridiem === 'AM' ? 'PM' : 'AM');
     if (fixedEnd && minutesOf(fixedEnd) > minutesOf(start)) {
@@ -161,4 +162,22 @@ export function extractInlineTime(raw: string): { text: string; range: ParsedTim
 /** `false` when the label contains no clock at all. */
 export function looksLikeTimeLabel(raw: string): boolean {
   return /\d{1,2}\s*[:;.]\s*\d{2}/.test(raw);
+}
+
+/** Split explicitly timed sessions; ambiguous groupings require manual review. */
+export function splitInlineSessions(raw: string): string[] | null {
+  const normalized = normalizeClockNotation(raw);
+  const matches = [...normalized.matchAll(new RegExp(INLINE_RANGE.source, 'gi'))];
+  if (matches.length < 2) return [raw];
+  const before = normalized.slice(0, matches[0].index!).trim();
+  const last = matches[matches.length - 1];
+  const after = normalized.slice(last.index! + last[0].length).trim();
+  if (Boolean(before) === Boolean(after)) return null;
+  const result = matches.map((m, i) => before
+    ? normalized.slice(i ? matches[i-1].index! + matches[i-1][0].length : 0, m.index! + m[0].length).trim()
+    : normalized.slice(m.index!, i+1 < matches.length ? matches[i+1].index! : normalized.length).trim());
+  return result.every(part => {
+    const reading = extractInlineTime(part);
+    return reading.range && /[a-z]/i.test(reading.text) && reading.text !== part;
+  }) ? result : null;
 }

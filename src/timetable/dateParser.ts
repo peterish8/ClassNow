@@ -54,7 +54,10 @@ function build(year: number, month: number, day: number): string | null {
  * pretending to be certain.
  */
 export function parseDate(raw: string, numericOrder?: 'day-first' | 'month-first'): ParsedDate | null {
-  const text = normalizeWhitespace(raw);
+  const text = normalizeWhitespace(raw)
+    .replace(/\b([A-Za-z]{3,9}\.?\s+\d{1,2},?\s+)(\d{2})\b/g, (_, prefix, year) => prefix + '20' + year)
+    .replace(/\b(\d{1,2}\s+[A-Za-z]{3,9}\.?,?\s+)(\d{2})\b/g, (_, prefix, year) => prefix + '20' + year)
+    .replace(/\b(\d{1,2}[-/.]\d{1,2}[-/.])(\d{2})\b(?![-/.]\d)/g, (_, prefix, year) => prefix + '20' + year);
   if (!text) return null;
   const weekday = weekdayFromText(text);
   const suffixConfidence = (base: number) => Math.max(0.35, Math.min(0.98, base));
@@ -142,8 +145,7 @@ export function parseDate(raw: string, numericOrder?: 'day-first' | 'month-first
     }
   }
 
-  const weekdayOnly = text.match(/\b([A-Za-z]{6,9})\b/);
-  if (weekdayOnly && weekday !== null && !/\d/.test(text)) {
+  if (weekday !== null && !/\d/.test(text)) {
     return { date: '', weekday, consistent: false, confidence: 0.3, ambiguousOrder: false, warning: 'Only the weekday was read.' };
   }
   return null;

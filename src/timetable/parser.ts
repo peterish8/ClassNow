@@ -1,6 +1,6 @@
 import { shift, validDate, weekdayIndex, monday, minutesOf } from './calendar';
-import { parseDate } from './dateParser';
-import { extractInlineTime, parseDurationLabel, parseTimeRange, type ParsedTimeRange } from './timeParser';
+import { parseDate, weekdayFromText } from './dateParser';
+import { splitInlineSessions, extractInlineTime, parseDurationLabel, parseTimeRange, type ParsedTimeRange } from './timeParser';
 import { classifyText, cleanSubject, splitSubject } from './semanticParser';
 import { normalizeWhitespace, parseWeekNumber } from './normalization';
 import type {
@@ -76,12 +76,12 @@ function dateColumnOrder(anchors: ScanDocument['days']) {
 
 function resolveDays(document: ScanDocument, fallbackStart: string, warnings: string[]): { startDate: string; days: DaySlot[] } {
   const dateRows = document.orientation === 'days-as-rows';
-  const order = dateRows ? dateColumnOrder(document.days) : undefined;
+  const order = dateColumnOrder(document.days);
   const parsed = document.days.map(anchor => ({ anchor, result: parseDate(anchor.text, order) }));
 
   const starts = parsed
     .filter(entry => entry.result?.consistent && entry.result.date && validDate(entry.result.date))
-    .map(({ anchor, result }) => shift(result!.date, dateRows ? -weekdayIndex(result!.date) : -anchor.index));
+    .map(({ result }) => shift(result!.date, -weekdayIndex(result!.date)));
   let startDate = fallbackStart;
   if (starts.length) {
     const counts = new Map<string, number>();
@@ -102,7 +102,7 @@ function resolveDays(document: ScanDocument, fallbackStart: string, warnings: st
   const days: DaySlot[] = [];
   for (const { anchor, result } of parsed) {
     const index = anchor.index;
-    const expected = shift(startDate, Math.max(0, Math.min(6, index + rowOffset)));
+    const expected = shift(startDate, result?.weekday ?? weekdayFromText(anchor.weekday ?? '') ?? Math.max(0, Math.min(6, index + rowOffset)));
     const dayWarnings: string[] = [];
     let date = expected;
     let confidence = 0.45;
@@ -120,7 +120,7 @@ function resolveDays(document: ScanDocument, fallbackStart: string, warnings: st
         }
         confidence = Math.min(confidence, 0.5);
       }
-      const dateFits = dateRows ? shift(date, -weekdayIndex(date)) === startDate : date === expected;
+      const dateFits = shift(date, -weekdayIndex(date)) === startDate && (result.weekday === null || date === expected);
       if (!dateFits) {
         dayWarnings.push(`This date does not match the week's Monday (${expected}); check it.`);
         confidence = Math.min(confidence, 0.6);
@@ -270,7 +270,31 @@ export function parseDocument(document: ScanDocument, fallbackStart = monday(), 
   const unresolved: UnresolvedRegion[] = [];
   const seen = new Set<string>();
 
-  for (const region of document.regions) {
+  const labels = document.cells.filter(cell => /^\s*(?:room|classroom|venue)\s*:?\s*$/i.test(cell.text));
+  const rooms = document.cells.filter(cell => labels.some(label =>
+    document.orientation === 'days-as-rows' ? cell.col === label.col && cell.row > label.row : cell.row === label.row && cell.col > label.col));
+  const roomIds = new Set(rooms.map(cell => cell.id));
+  const roomFor = (dayIndex: number) => {
+    const anchor = document.days.find(day => day.index === dayIndex);
+    const header = document.cells.find(cell => cell.id === anchor?.cellId);
+    if (!header) return undefined;
+    const values = [...new Set(rooms.filter(cell => document.orientation === 'days-as-rows'
+      ? cell.row <= header.row && header.row < cell.row + cell.rowSpan
+      : cell.col <= header.col && header.col < cell.col + cell.colSpan).map(cell => cell.text.trim()).filter(Boolean))];
+    return values.length === 1 ? values[0] : undefined;
+  };
+  const regions = document.regions.flatMap(region => {
+    if (roomIds.has(region.cellId)) return [];
+    const sessions = splitInlineSessions(region.subjectText);
+    if (!sessions) {
+      unresolved.push({regionId: region.id, cellId: region.cellId, text: region.subjectText,
+        reason: 'Multiple time ranges could not be assigned to individual sessions.', quad: quadFor(document, region.cellId)});
+      return [];
+    }
+    return sessions.map((subjectText, i) => ({...region, subjectText,
+      sessionIndex: sessions.length > 1 ? i : null, facultyText: sessions.length > 1 ? '' : region.facultyText}));
+  });
+  for (const region of regions) {
     const inline = extractInlineTime(region.subjectText);
     const rawText = normalizeWhitespace(inline.text.replace(/\n+/g, ' '));
     if (!rawText) continue;
@@ -336,7 +360,7 @@ export function parseDocument(document: ScanDocument, fallbackStart = monday(), 
       }
       const startTime = allDayStatus ? '00:00' : start.anchor.start;
       const endTime = allDayStatus ? '23:59' : end.anchor.end;
-      const id = `x${region.cellId.replace(/[^a-zA-Z0-9]/g, '')}-${day.date}`;
+      const id = `x${region.cellId.replace(/[^a-zA-Z0-9]/g, '')}-${day.date}${region.sessionIndex === null ? '' : '-s' + region.sessionIndex}`;
       if (seen.has(id)) continue;
       seen.add(id);
 
@@ -358,7 +382,8 @@ export function parseDocument(document: ScanDocument, fallbackStart = monday(), 
         itemWarnings.push('The time printed in this session differs from its column. Check it against the image.');
         confidence.requiresReview = true;
       }
-      if (day.warnings.length) itemWarnings.push(...day.warnings);
+      if (day.warnings.length) { itemWarnings.push(...day.warnings); confidence.requiresReview = true; }
+      if (region.sessionIndex !== null) { confidence.requiresReview = true; itemWarnings.push('Confirm the sessions sharing this source cell.'); }
       if (!faculty && (type === 'CLASS' || type === 'VIVA' || type === 'INTERVIEW')) {
         itemWarnings.push('No faculty name was read for this entry.');
       }
@@ -372,6 +397,7 @@ export function parseDocument(document: ScanDocument, fallbackStart = monday(), 
         itemWarnings.push(`Possible name: “${facultySuggestion.value}”.`);
       }
 
+      const room = roomFor(dayIndex);
       const event = {
         id,
         date: day.date,
@@ -381,6 +407,7 @@ export function parseDocument(document: ScanDocument, fallbackStart = monday(), 
         end: endTime,
         type,
         ...(split.subtitle ? { subtitle: split.subtitle } : {}),
+        ...(room ? { room } : {}),
       };
       const item = {
         eventId: id,
@@ -388,6 +415,7 @@ export function parseDocument(document: ScanDocument, fallbackStart = monday(), 
         date: day.date,
         subject,
         faculty,
+        ...(room ? { room } : {}),
         type,
         start: startTime,
         end: endTime,

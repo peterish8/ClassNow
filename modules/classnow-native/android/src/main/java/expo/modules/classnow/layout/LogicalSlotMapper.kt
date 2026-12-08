@@ -82,6 +82,14 @@ internal object LogicalSlotMapper {
         timeCells.forEach { roles[it.cell.id] = CellRole.TIME_HEADER }
         cells.filter { it.cell.col == 0 && it.cell.row in facultyBands }.forEach { roles[it.cell.id] = CellRole.FACULTY_LABEL }
 
+        val roomLabels = cells.filter { Regex("""^\s*(?:room|classroom|venue)\s*:?\s*$""", RegexOption.IGNORE_CASE).matches(it.text) }
+        for (label in roomLabels) {
+            roles[label.cell.id] = CellRole.METADATA
+            cells.filter { candidate ->
+                if (daysAsColumns) candidate.cell.row == label.cell.row && candidate.cell.col > label.cell.col
+                else candidate.cell.col == label.cell.col && candidate.cell.row > label.cell.row
+            }.forEach { roles[it.cell.id] = CellRole.METADATA }
+        }
         val bodyCells = cells.filter { cell ->
             if (cell.cell.id in roles) return@filter false
             if (daysAsColumns) cell.cell.col > 0 && cell.cell.bounds.top >= headerBottom - 2f
@@ -145,6 +153,9 @@ internal object LogicalSlotMapper {
                 regionWarnings.add("No time slot matched this cell.")
             }
 
+            val bandLabel = if (daysAsColumns) cells.firstOrNull { it.cell.col == 0 && it.cell.row == cell.cell.row } else null
+            val pause = bandLabel?.text?.trim()?.takeIf { it.equals("break", true) || it.equals("lunch", true) || it.equals("recess", true) }
+            val subjectText = if (pause != null && TIME_LABEL.containsMatchIn(cell.text) && !cell.text.contains(pause, ignoreCase = true)) "$pause\n"+cell.text else cell.text
             val first = coveredTimes.minOfOrNull { it.index } ?: -1
             val last = coveredTimes.maxOfOrNull { it.index } ?: first
             val facultyCell = facultyCells
@@ -173,7 +184,7 @@ internal object LogicalSlotMapper {
                     timeFrom = first,
                     timeTo = last,
                     allDay = allDay,
-                    subjectText = cell.text,
+                    subjectText = subjectText,
                     subjectConfidence = cell.confidence,
                     facultyText = facultyCell?.text?.takeIf { it.isNotBlank() } ?: "",
                     facultyConfidence = facultyCell?.confidence ?: 1f,
@@ -204,7 +215,7 @@ internal object LogicalSlotMapper {
     private fun weekdayOf(text: String): Int? {
         if (text.isBlank()) return null
         for (index in WEEKDAYS.indices) {
-            if (Regex("\\b${WEEKDAYS[index]}\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return index
+            if (Regex("\\b(?:${WEEKDAYS[index]}|${WEEKDAYS[index].take(3)})\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return index
         }
         return null
     }
