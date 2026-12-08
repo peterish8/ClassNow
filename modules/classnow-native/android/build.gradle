@@ -1,0 +1,52 @@
+apply plugin: 'com.android.library'
+group = 'expo.modules.classnow'
+version = '1.1.0'
+def expoModulesCorePlugin = new File(project(':expo-modules-core').projectDir.absolutePath, 'ExpoModulesCorePlugin.gradle')
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useDefaultAndroidSdkVersions()
+
+// ML Kit is an experimental comparison adapter only. It is compiled and bundled
+// when the build sets -PclassnowDevOcr=mlkit, never in a default release build.
+def devOcr = (project.findProperty('classnowDevOcr') ?: '').toString().toLowerCase()
+
+android {
+  namespace 'expo.modules.classnow'
+  defaultConfig {
+    minSdkVersion 26
+    versionCode 1
+    versionName '1.1.0'
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    consumerProguardFiles 'consumer-rules.pro'
+  }
+  sourceSets {
+    if (devOcr == 'mlkit') {
+      main.java.srcDirs += 'src/dev/java'
+    }
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  kotlinOptions { jvmTarget = '17' }
+  testOptions { unitTests.includeAndroidResources = false }
+}
+
+dependencies {
+  // PP-OCRv6 inference. Pinned to the ONNX Runtime version used by PaddleOCR's
+  // official Android deployment sample (deploy/ppocr-android).
+  implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.21.1'
+  implementation 'androidx.core:core-ktx:1.15.0'
+  implementation 'androidx.exifinterface:exifinterface:1.3.7'
+  implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'
+
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.json:json:20240303'
+  androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+  androidTestImplementation 'androidx.test:runner:1.6.2'
+
+  if (devOcr == 'mlkit') {
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+  }
+}
