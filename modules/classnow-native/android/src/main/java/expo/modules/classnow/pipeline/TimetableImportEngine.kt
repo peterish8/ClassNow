@@ -52,7 +52,9 @@ internal class TimetableImportEngine(private val ocr: OcrEngine) {
                     val existing = tokens.filter { token -> token.id in cell.tokens.map { it.id } }
                     val before = SpatialTextMapper.confidence(existing)
                     val after = SpatialTextMapper.confidence(replacement)
-                    if (after > before + 0.02f) {
+                    val oldLength = existing.sumOf { it.text.length }
+                    val newLength = replacement.sumOf { it.text.length }
+                    if (after > before + 0.02f && newLength >= oldLength * 0.8f) {
                         replacements[cell.cell.id] = replacement
                         rescanned++
                     }
@@ -139,8 +141,10 @@ internal class TimetableImportEngine(private val ocr: OcrEngine) {
     }
 
     private fun buildModel(luminance: IntArray, width: Int, height: Int, tokens: List<OcrToken>, warnings: MutableList<String>): TableModel {
-        val grid = GridDetector.detect(luminance, width, height, tokens.map { it.box })
-        warnings.addAll(grid.warnings)
+        val boxes = tokens.map { it.box }
+        val initial = GridDetector.detect(luminance, width, height, boxes)
+        fun mapGrid(grid: expo.modules.classnow.layout.DetectedGrid): TableModel {
+        val candidateWarnings = grid.warnings.toMutableList()
         val assignments = SpatialTextMapper.assign(grid.cells, tokens)
         val cells = grid.cells.map { cell ->
             val assignment = assignments[cell.id]
@@ -156,7 +160,34 @@ internal class TimetableImportEngine(private val ocr: OcrEngine) {
                 tokens = cellTokens,
             )
         }
-        return LogicalSlotMapper.build(grid, cells, warnings)
+        return LogicalSlotMapper.build(grid, cells, candidateWarnings)
+        }
+        fun score(model: TableModel): Float {
+            if (model.days.isEmpty() || model.regions.isEmpty()) return -100f
+            val assigned = model.cells.flatMap { it.tokens }.map { it.id }.toSet().size
+            val coverage = assigned.toFloat() / tokens.size.coerceAtLeast(1)
+            val usable = model.regions.count { it.days.isNotEmpty() && (it.timeFrom >= 0 || it.allDay) }
+            val ratio = usable.toFloat() / model.regions.size.coerceAtLeast(1)
+            val geometry = model.regions.map { it.geometryConfidence }.average().toFloat()
+            return 3f * coverage + 4f * ratio + geometry +
+                model.days.size.coerceAtMost(7) * 0.3f + model.times.size.coerceAtMost(10) * 0.1f
+        }
+        val primary = mapGrid(initial)
+        // Fast path for a well-supported ruled table. Reuse OCR tokens for alternatives.
+        val alternatives = mutableListOf(primary)
+        if (primary.days.size < 3 || primary.times.isEmpty() ||
+            primary.regions.any { it.days.isEmpty() || (it.timeFrom < 0 && !it.allDay) } ||
+            primary.regions.any { it.geometryConfidence < 0.6f }) {
+            for (strategy in listOf("contrast", "text")) {
+                val grid = GridDetector.detect(luminance, width, height, boxes, strategy)
+                if (grid.xs == initial.xs && grid.ys == initial.ys) continue
+                alternatives.add(mapGrid(grid))
+            }
+        }
+        val best = alternatives.maxByOrNull { score(it) } ?: primary
+        if (best !== primary) warnings.add("Used an alternative table layout inferred from the same OCR text. Review the mapping.")
+        warnings.addAll(best.warnings)
+        return best
     }
 
     /**

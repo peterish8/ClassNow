@@ -40,3 +40,7 @@ The native pipeline lives in `modules/classnow-native/android/src/main/java/expo
 ### Scanner measurements
 
 The Week 19 emulator capture used Small with grayscale contrast normalization. Both Tiny and Small produced usable text, but Small read several text fragments and faculty names more accurately on this fixture. The selected Small run took 3.59 seconds through the native pipeline on the emulator. It generated 28 timed entries and two day statuses. Seven subject or faculty labels and one contradictory year required review. These measurements cover one fixture and do not establish performance on a physical phone or accuracy on other timetables.
+
+### v2.2.0
+
+Bundled PaddleOCR is the sole image scanner; AICore/Gemini Nano is no longer required or included. Abbreviated dates, multiple explicitly timed sessions per cell, shared rooms, and break/lunch rows are supported. Layout fallback reuses OCR tokens and runs only when geometry or anchors are weak. Uncertain readings require review. Android 8+ arm64 remains the target; physical-device latency and accuracy must be verified before publishing a release.

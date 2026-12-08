@@ -33,7 +33,7 @@ internal data class DetectedGrid(
 internal object GridDetector {
     private const val BOUNDARY_COVERAGE = 0.55f
 
-    fun detect(luminance: IntArray, width: Int, height: Int, tokens: List<OcrBounds>): DetectedGrid {
+    fun detect(luminance: IntArray, width: Int, height: Int, tokens: List<OcrBounds>, strategy: String = "auto"): DetectedGrid {
         require(width > 40 && height > 30) { "The table is too small to analyse." }
         val threshold = ImagePixelsOtsu(luminance).coerceAtMost(105)
         val dark = BooleanArray(luminance.size)
@@ -45,7 +45,7 @@ internal object GridDetector {
         val horizontal = findLines(dark, width, vertical = false, rows, columns)
         val warnings = mutableListOf<String>()
 
-        if (vertical.size >= 3 && horizontal.size >= 3) {
+        if ((strategy == "auto" || strategy == "dark") && vertical.size >= 3 && horizontal.size >= 3) {
             val xs = vertical.distinct().sorted().map { it.toFloat() }
             val ys = horizontal.distinct().sorted().map { it.toFloat() }
             if (xs.size >= 3 && ys.size >= 3) {
@@ -60,7 +60,7 @@ internal object GridDetector {
         // line to its surroundings before falling back to word-box geometry.
         val verticalContrast = contrastRules(luminance, width, height, vertical = true)
         val horizontalContrast = contrastRules(luminance, width, height, vertical = false)
-        if (verticalContrast.first.size >= 3 && horizontalContrast.first.size >= 3) {
+        if (strategy != "text" && verticalContrast.first.size >= 3 && horizontalContrast.first.size >= 3) {
             val xs = verticalContrast.first.map(Int::toFloat)
             val ys = horizontalContrast.first.map(Int::toFloat)
             val cells = buildCells(xs, ys, verticalContrast.second, horizontalContrast.second, width, height, warnings)

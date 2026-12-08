@@ -311,7 +311,7 @@ export function EventRow({
           <T size={14} bold lines={1} style={{ flex: 1 }}>{event.subject}</T>
           <T size={10} color={C.muted} style={{ fontVariant: ['tabular-nums'] }}>{formatTime(event.start)} – {formatTime(event.end)}</T>
         </View>
-        {!!event.faculty && <T size={12} color={C.muted} lines={1}>{event.faculty}</T>}
+        {(!!event.faculty || !!event.room) && <T size={12} color={C.muted} lines={1}>{[event.faculty, event.room].filter(Boolean).join(' · ')}</T>}
       </View>
       {active ? <View accessibilityLabel="In progress" style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent }} /> : done ? <Icon name="check" size={15} color={C.green} /> : null}
     </View>

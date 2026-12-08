@@ -76,7 +76,7 @@ internal object ConfidenceEvaluator {
 
     /** Cells worth a second, magnified recognition pass. */
     fun rescanCandidates(model: TableModel, limit: Int = 6): List<MappedCell> = model.cells
-        .filter { it.role == expo.modules.classnow.layout.CellRole.SUBJECT && it.text.isNotBlank() }
+        .filter { it.text.isNotBlank() && it.role in setOf(expo.modules.classnow.layout.CellRole.SUBJECT, expo.modules.classnow.layout.CellRole.DAY_HEADER, expo.modules.classnow.layout.CellRole.TIME_HEADER, expo.modules.classnow.layout.CellRole.FACULTY) }
         .filter { it.confidence < LOW_TEXT || it.geometryConfidence < LOW_GEOMETRY }
         .sortedBy { it.confidence }
         .take(limit)

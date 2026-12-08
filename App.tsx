@@ -35,7 +35,7 @@ import {
   useThemeMode,
 } from './src/ui';
 import type { ThemeMode } from './src/ui';
-import { engine, nativeReady, type NanoStatus, type Status } from './src/native';
+import { engine, nativeReady, type Status } from './src/native';
 import {
   type Week,
   type Event,
@@ -55,7 +55,6 @@ import {
   formatTime,
   validate,
   parseDocument,
-  parseNanoDocument,
   evaluateImport,
   CorrectionDictionary,
   validDate,
@@ -153,22 +152,6 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<Event | null>(null);
   const [preview, setPreview] = useState(false);
-  const [nano, setNano] = useState<NanoStatus | null>(null);
-  const [downloadingNano, setDownloadingNano] = useState(false);
-
-  const refreshNano = useCallback(async () => {
-    if (!nativeReady) return;
-    try {
-      setNano(JSON.parse(await engine().nanoStatus()) as NanoStatus);
-    } catch {
-      // Keep the last known Gemini Nano status if unavailable.
-    }
-  }, []);
-
-  useEffect(() => {
-    if (page === 'settings') void refreshNano();
-  }, [page, refreshNano]);
-
   const readStatus = useCallback(() => {
     try {
       setStatus(JSON.parse(engine().status()));
@@ -186,18 +169,16 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
       if (state === 'active') {
         setNow(Date.now());
         readStatus();
-        void refreshNano();
         if (nativeReady) void engine().refresh().catch(() => {});
       }
     });
     readStatus();
-    void refreshNano();
     if (nativeReady) void engine().refresh().then(readStatus).catch(() => {});
     return () => {
       clearInterval(timer);
       sub.remove();
     };
-  }, [readStatus, refreshNano]);
+  }, [readStatus]);
 
   const back = useCallback(() => {
     if (edit) {
@@ -416,50 +397,6 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
     }
   };
 
-  const toggleNano = async () => {
-    if (!nano) return;
-    try {
-      const next = !nano.enabled;
-      await engine().setNanoEnabled(next);
-      setNano({ ...nano, enabled: next });
-    } catch (error) {
-      Alert.alert('Gemini Nano', message(error));
-    }
-  };
-
-  const downloadNano = async () => {
-    if (downloadingNano || !nativeReady) return;
-    setDownloadingNano(true);
-    const poll = setInterval(() => void refreshNano(), 1000);
-    try {
-      setNano(JSON.parse(await engine().downloadNano()) as NanoStatus);
-    } catch (error) {
-      Alert.alert('Gemini Nano download', message(error));
-    } finally {
-      clearInterval(poll);
-      setDownloadingNano(false);
-      void refreshNano();
-    }
-  };
-
-  const rereadWithNano = async () => {
-    if (!uri || busy) return;
-    setBusy(true);
-    try {
-      const dictionary = CorrectionDictionary.fromJSON(engine().loadDictionary());
-      const parsed = parseNanoDocument(await engine().scanNano(uri, monday()), monday(), dictionary);
-      if (!parsed.week.events.length) {
-        Alert.alert('Gemini Nano', 'Could not extract sessions from this image.');
-        return;
-      }
-      showDraft(parsed.week, parsed.warnings, uri, null, parsed);
-    } catch (error) {
-      Alert.alert('Gemini Nano', message(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const todayEvents = forDay(current, today);
   const { active, next, done } = stateAt(todayEvents, now);
   const teaching = todayEvents.filter(isClass);
@@ -521,7 +458,7 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <T size={10} bold color={C.accent} style={{ letterSpacing: 1 }}>{currentLabel}</T>
                       <T display size={21} lines={1} style={{ marginTop: 7 }}>{currentEvent?.subject ?? (inWeek ? 'Nothing scheduled' : 'New week')}</T>
-                      <T size={12} color={C.muted} style={{ marginTop: 4 }}>{currentEvent?.faculty || currentDetail}</T>
+                      <T size={12} color={C.muted} style={{ marginTop: 4 }}>{[currentEvent?.faculty, currentEvent?.room].filter(Boolean).join(' · ') || currentDetail}</T>
                     </View>
                     <View style={{ alignItems: 'flex-end', paddingLeft: 8 }}>
                       <T display size={21} style={{ fontVariant: ['tabular-nums'] }}>{new Date(now).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</T>
@@ -607,11 +544,6 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
           <>
             {header('Review timetable', 'Check each day before saving')}
             {uri && <ImportSource uri={uri} source={scan?.source} highlight={highlight} />}
-            {uri && nano?.status === 'available' && nano.enabled && parsedImport?.engine !== 'gemini-nano' && (
-              <View style={{ marginBottom: 11 }}>
-                <Button secondary icon="cpu" label="Re-read with Gemini Nano" onPress={() => void rereadWithNano()} />
-              </View>
-            )}
             <View style={{ flexDirection: 'row', gap: 9, marginBottom: 11 }}>
               <Field label="Week number" value={weekInput} keyboardType="number-pad" onChangeText={value => { setWeekInput(value); setReviewed(false); }} />
               <Field label="Monday · YYYY-MM-DD" value={startInput} autoCapitalize="none" onChangeText={value => { setStartInput(value); setReviewed(false); if (validDate(value)) setDraft(old => old ? redate(old, value) : old); }} />
@@ -725,44 +657,10 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
                 } },
               ])} />
             </>}
-            <T display size={19} style={{ marginTop: 23, marginBottom: 9 }}>AI scanner</T>
-            <Glass style={{ padding: 15, gap: 10 }}>
-              <View style={S.between}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <T bold size={15}>Gemini Nano</T>
-                  <T color={nano?.status === 'available' ? C.green : C.muted} size={11}>
-                    {nano?.status === 'available'
-                      ? `Ready on device${nano.model ? ` · ${nano.model}` : ''}`
-                      : downloadingNano || nano?.status === 'downloading'
-                        ? (nano?.totalBytes ? `Downloading… ${Math.round((nano.downloadedBytes / nano.totalBytes) * 100)}%` : 'Downloading…')
-                        : nano?.status === 'downloadable'
-                          ? 'Available to download'
-                          : 'Not supported on this device'}
-                  </T>
-                </View>
-                {nano?.status === 'available' && (
-                  <Pressable accessibilityRole="switch" accessibilityState={{ checked: nano.enabled }} accessibilityLabel="Use Gemini Nano" onPress={toggleNano} style={{ width: 47, height: 28, backgroundColor: nano.enabled ? C.accentSurface : C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 16, padding: 3, alignItems: nano.enabled ? 'flex-end' : 'flex-start', justifyContent: 'center' }}>
-                    <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: nano.enabled ? C.accent : C.dim }} />
-                  </Pressable>
-                )}
-              </View>
-              <T color={C.muted} size={11} style={{ lineHeight: 17 }}>
-                Uses Android AICore on supported phones. Once downloaded, Gemini Nano reads every timetable first and the offline table scanner is used only if it fails.
-              </T>
-              {nano?.status === 'available' ? (
-                <Button secondary icon="refresh-cw" label="Check again" onPress={() => void refreshNano()} />
-              ) : (
-                <Button
-                  icon="download"
-                  label={downloadingNano || nano?.status === 'downloading' ? 'Downloading…' : 'Download Gemini Nano'}
-                  disabled={downloadingNano || nano?.status === 'downloading'}
-                  onPress={() => void downloadNano()}
-                />
-              )}
-              {nano?.status !== 'available' && (
-                <Button secondary icon="refresh-cw" label="Check availability" onPress={() => void refreshNano()} />
-              )}
-              {!!nano?.error && <T size={11} color={C.notice} style={{ lineHeight: 16 }}>{nano.error}</T>}
+            <T display size={19} style={{ marginTop: 23, marginBottom: 9 }}>Offline scanner</T>
+            <Glass style={{ padding: 15, gap: 8 }}>
+              <T bold>On-device PaddleOCR</T>
+              <T color={C.muted} size={12}>The recognition model is included in the app. No additional AI model download is required.</T>
             </Glass>
             <Updates />
             <T color={C.dim} size={11} style={{ marginTop: 20, lineHeight: 17 }}>ClassNow · Your timetable is stored locally. No account or upload.</T>
