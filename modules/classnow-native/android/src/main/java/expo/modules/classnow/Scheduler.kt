@@ -26,6 +26,8 @@ internal object Scheduler {
     fun setDictionary(c:Context,json:String){prefs(c).edit().putString("dictionary",json).apply()}
     fun theme(c:Context)=prefs(c).getString("theme_mode","dark") ?: "dark"
     fun setTheme(c:Context,theme:String){prefs(c).edit().putString("theme_mode",theme).apply()}
+    fun nano(c:Context)=prefs(c).getBoolean("nano_enabled",true)
+    fun setNano(c:Context,enabled:Boolean){prefs(c).edit().putBoolean("nano_enabled",enabled).apply()}
     fun enabled(c:Context)=prefs(c).getBoolean("enabled",true)
     fun exact(c:Context)=Build.VERSION.SDK_INT<31 || alarms(c).canScheduleExactAlarms()
     fun notifications(c:Context)=NotificationManagerCompat.from(c).areNotificationsEnabled() && (Build.VERSION.SDK_INT<33 || c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) && (nm(c).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)

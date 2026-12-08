@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-const { parseDocument, validate, forDay, evaluateImport } = require('../.test-build/schedule.js');
+const { parseDocument, parseNanoDocument, validate, forDay, evaluateImport } = require('../.test-build/schedule.js');
 const { parseDate } = require('../.test-build/timetable/dateParser.js');
 const { parseTimeRange } = require('../.test-build/timetable/timeParser.js');
 const { splitSubject, classifyText } = require('../.test-build/timetable/semanticParser.js');
@@ -417,4 +417,33 @@ test('a region without a readable time is reported, never silently dropped', () 
   assert.ok(result.unresolved.length > 0);
   assert.ok(result.unresolved.every(region => region.reason.length > 0 && region.quad.length === 4));
   assert.ok(result.warnings.some(message => message.includes('could not be read')));
+});
+
+test('parseNanoDocument maps Gemini Nano JSON output into a reviewable week', () => {
+  const dictionary = new CorrectionDictionary();
+  dictionary.learn('English Comms', 'subject');
+  const raw = '```json\n' + JSON.stringify({
+    week: 19,
+    startDate: '2026-12-07',
+    events: [
+      { date: '2026-12-07', start: '9:30 AM', end: '11:15 AM', subject: 'Engllsh Camms', faculty: 'Arshina', type: 'CLASS' },
+      { date: 'Tuesday', start: '13:15', end: '14:00', subject: 'LUNCH', faculty: '', type: 'LUNCH' },
+      { date: '2026-12-12', start: '', end: '', subject: 'Revision Day', faculty: '', type: 'REVISION' },
+      { date: '2026-12-08', start: 'bad', end: '10:00', subject: 'Broken Slot', faculty: '', type: 'CLASS' },
+    ],
+  }) + '\n```';
+
+  const result = parseNanoDocument(raw, '2026-12-07', dictionary);
+  assert.equal(result.engine, 'gemini-nano');
+  assert.equal(result.week.week, 19);
+  assert.equal(result.week.events.length, 3);
+  assert.deepEqual(validate(result.week), []);
+  assert.equal(result.week.events[0].start, '09:30');
+  assert.equal(result.review[0].requiresReview, true);
+  assert.equal(result.review[0].suggestions.subject, 'English Comms');
+  assert.equal(result.week.events[1].date, '2026-12-08');
+  assert.equal(result.review[1].requiresReview, true);
+  assert.equal(result.week.events[2].type, 'REVISION');
+  assert.equal(result.unresolved.length, 1);
+  assert.throws(() => parseNanoDocument('not json', '2026-12-07'), /JSON/);
 });

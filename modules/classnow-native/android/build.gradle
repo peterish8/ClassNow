@@ -37,6 +37,7 @@ dependencies {
   // PP-OCRv6 inference. Pinned to the ONNX Runtime version used by PaddleOCR's
   // official Android deployment sample (deploy/ppocr-android).
   implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.21.1'
+  implementation 'com.google.mlkit:genai-prompt:1.0.0'
   implementation 'androidx.core:core-ktx:1.15.0'
   implementation 'androidx.exifinterface:exifinterface:1.3.7'
   implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0'

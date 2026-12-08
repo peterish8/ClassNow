@@ -14,6 +14,7 @@ const sources = [
   'src/timetable/semanticParser.ts',
   'src/timetable/dictionary.ts',
   'src/timetable/parser.ts',
+  'src/timetable/nano.ts',
   'src/timetable/validation.ts',
   'src/timetable/index.ts',
 ];

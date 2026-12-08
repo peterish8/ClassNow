@@ -5,5 +5,6 @@ export { parseTimeRange, parseClock, looksLikeTimeLabel } from './timeParser';
 export { classifyText, splitSubject, cleanSubject } from './semanticParser';
 export { normalizeWhitespace, normalizeLines, parseWeekNumber, stripBrackets, looksLikeFaculty } from './normalization';
 export { parseDocument } from './parser';
+export { parseNanoDocument } from './nano';
 export { validateWeek, evaluateImport, isAllDayStatus, weekNumberFromTitle, weekdayOf } from './validation';
 export { CorrectionDictionary, levenshtein, foldForMatching } from './dictionary';

@@ -35,7 +35,7 @@ import {
   useThemeMode,
 } from './src/ui';
 import type { ThemeMode } from './src/ui';
-import { engine, nativeReady, Status } from './src/native';
+import { engine, nativeReady, type NanoStatus, type Status } from './src/native';
 import {
   type Week,
   type Event,
@@ -55,6 +55,7 @@ import {
   formatTime,
   validate,
   parseDocument,
+  parseNanoDocument,
   evaluateImport,
   CorrectionDictionary,
   validDate,
@@ -152,6 +153,17 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<Event | null>(null);
   const [preview, setPreview] = useState(false);
+  const [nano, setNano] = useState<NanoStatus | null>(null);
+  const [downloadingNano, setDownloadingNano] = useState(false);
+
+  const refreshNano = useCallback(async () => {
+    if (!nativeReady) return;
+    try {
+      setNano(JSON.parse(await engine().nanoStatus()) as NanoStatus);
+    } catch {
+      // Keep the last known Gemini Nano status if unavailable.
+    }
+  }, []);
 
   const readStatus = useCallback(() => {
     try {
@@ -170,16 +182,18 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
       if (state === 'active') {
         setNow(Date.now());
         readStatus();
+        void refreshNano();
         if (nativeReady) void engine().refresh().catch(() => {});
       }
     });
     readStatus();
+    void refreshNano();
     if (nativeReady) void engine().refresh().then(readStatus).catch(() => {});
     return () => {
       clearInterval(timer);
       sub.remove();
     };
-  }, [readStatus]);
+  }, [readStatus, refreshNano]);
 
   const back = useCallback(() => {
     if (edit) {
@@ -236,14 +250,46 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
       if (result.canceled) return;
       const image = result.assets[0].uri;
       setBusy(true);
+      const runNano = async (sourceUri: string, dictionary: CorrectionDictionary) => {
+        const rawNano = await engine().scanNano(sourceUri, monday());
+        const nanoParsed = parseNanoDocument(rawNano, monday(), dictionary);
+        const nanoAssessment = evaluateImport(nanoParsed);
+        if (!nanoParsed.week.events.length) {
+          showDraft({ week: 1, startDate: monday(), events: [] }, ['Gemini Nano could not extract sessions from this image.', ...nanoAssessment.warnings], sourceUri);
+          return;
+        }
+        showDraft(nanoParsed.week, nanoParsed.warnings, sourceUri, null, nanoParsed);
+      };
+
       try {
         const raw = await engine().scan(image);
         const document = JSON.parse(raw) as ScanDocument;
         const dictionary = CorrectionDictionary.fromJSON(engine().loadDictionary());
         const parsed = parseDocument(document, monday(), dictionary);
         const assessment = evaluateImport(parsed);
-        if (assessment.status === 'UNREADABLE_IMAGE' || assessment.status === 'UNSUPPORTED_LAYOUT') {
-          showDraft({ week: 1, startDate: monday(), events: [] }, ['Automatic extraction could not identify the timetable. Use the image to enter the schedule manually.', ...assessment.warnings], image, document);
+        const empty = assessment.status === 'UNREADABLE_IMAGE' || assessment.status === 'UNSUPPORTED_LAYOUT' || !parsed.week.events.length;
+        if (empty) {
+          const currentNano = nano ?? (JSON.parse(await engine().nanoStatus()) as NanoStatus);
+          setNano(currentNano);
+          if (currentNano.status === 'available' && currentNano.enabled) {
+            try {
+              await runNano(image, dictionary);
+              return;
+            } catch (nanoError) {
+              console.warn('[ClassNow Gemini Nano]', nanoError);
+              showDraft(
+                { week: 1, startDate: monday(), events: [] },
+                ['Automatic extraction could not identify the timetable.', `Gemini Nano fallback failed: ${message(nanoError)}`, ...assessment.warnings],
+                image,
+                document,
+              );
+              return;
+            }
+          }
+          const extra = currentNano.status === 'downloadable'
+            ? ['Download Gemini Nano in Settings to read borderless timetables.']
+            : [];
+          showDraft({ week: 1, startDate: monday(), events: [] }, ['Automatic extraction could not identify the timetable. Use the image to enter the schedule manually.', ...extra, ...assessment.warnings], image, document);
         } else {
           showDraft(parsed.week, parsed.warnings, image, document, parsed);
         }
@@ -395,6 +441,50 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
     }
   };
 
+  const toggleNano = async () => {
+    if (!nano) return;
+    try {
+      const next = !nano.enabled;
+      await engine().setNanoEnabled(next);
+      setNano({ ...nano, enabled: next });
+    } catch (error) {
+      Alert.alert('Gemini Nano', message(error));
+    }
+  };
+
+  const downloadNano = async () => {
+    if (downloadingNano || !nativeReady) return;
+    setDownloadingNano(true);
+    const poll = setInterval(() => void refreshNano(), 1000);
+    try {
+      setNano(JSON.parse(await engine().downloadNano()) as NanoStatus);
+    } catch (error) {
+      Alert.alert('Gemini Nano download', message(error));
+    } finally {
+      clearInterval(poll);
+      setDownloadingNano(false);
+      void refreshNano();
+    }
+  };
+
+  const rereadWithNano = async () => {
+    if (!uri || busy) return;
+    setBusy(true);
+    try {
+      const dictionary = CorrectionDictionary.fromJSON(engine().loadDictionary());
+      const parsed = parseNanoDocument(await engine().scanNano(uri, monday()), monday(), dictionary);
+      if (!parsed.week.events.length) {
+        Alert.alert('Gemini Nano', 'Could not extract sessions from this image.');
+        return;
+      }
+      showDraft(parsed.week, parsed.warnings, uri, null, parsed);
+    } catch (error) {
+      Alert.alert('Gemini Nano', message(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const todayEvents = forDay(current, today);
   const { active, next, done } = stateAt(todayEvents, now);
   const teaching = todayEvents.filter(isClass);
@@ -542,6 +632,11 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
           <>
             {header('Review timetable', 'Check each day before saving')}
             {uri && <ImportSource uri={uri} source={scan?.source} highlight={highlight} />}
+            {uri && nano?.status === 'available' && nano.enabled && parsedImport?.engine !== 'gemini-nano' && (
+              <View style={{ marginBottom: 11 }}>
+                <Button secondary icon="cpu" label="Re-read with Gemini Nano" onPress={() => void rereadWithNano()} />
+              </View>
+            )}
             <View style={{ flexDirection: 'row', gap: 9, marginBottom: 11 }}>
               <Field label="Week number" value={weekInput} keyboardType="number-pad" onChangeText={value => { setWeekInput(value); setReviewed(false); }} />
               <Field label="Monday · YYYY-MM-DD" value={startInput} autoCapitalize="none" onChangeText={value => { setStartInput(value); setReviewed(false); if (validDate(value)) setDraft(old => old ? redate(old, value) : old); }} />
@@ -655,6 +750,42 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
                 } },
               ])} />
             </>}
+            <T display size={19} style={{ marginTop: 23, marginBottom: 9 }}>AI scanner</T>
+            <Glass style={{ padding: 15, gap: 10 }}>
+              <View style={S.between}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <T bold size={15}>Gemini Nano</T>
+                  <T color={nano?.status === 'available' ? C.green : C.muted} size={11}>
+                    {nano?.status === 'available'
+                      ? `Ready on device${nano.model ? ` · ${nano.model}` : ''}`
+                      : downloadingNano || nano?.status === 'downloading'
+                        ? (nano?.totalBytes ? `Downloading… ${Math.round((nano.downloadedBytes / nano.totalBytes) * 100)}%` : 'Downloading…')
+                        : nano?.status === 'downloadable'
+                          ? 'Available to download'
+                          : 'Not supported on this device'}
+                  </T>
+                </View>
+                {nano?.status === 'available' && (
+                  <Pressable accessibilityRole="switch" accessibilityState={{ checked: nano.enabled }} accessibilityLabel="Use Gemini Nano" onPress={toggleNano} style={{ width: 47, height: 28, backgroundColor: nano.enabled ? C.accentSurface : C.surface, borderWidth: 1, borderColor: C.border, borderRadius: 16, padding: 3, alignItems: nano.enabled ? 'flex-end' : 'flex-start', justifyContent: 'center' }}>
+                    <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: nano.enabled ? C.accent : C.dim }} />
+                  </Pressable>
+                )}
+              </View>
+              <T color={C.muted} size={11} style={{ lineHeight: 17 }}>
+                Uses Android AICore on supported phones when the offline table scanner cannot read a layout.
+              </T>
+              {(nano?.status === 'downloadable' || downloadingNano || nano?.status === 'downloading') && (
+                <Button
+                  icon="download"
+                  label={downloadingNano || nano?.status === 'downloading' ? 'Downloading…' : 'Download Gemini Nano'}
+                  disabled={downloadingNano || nano?.status === 'downloading'}
+                  onPress={() => void downloadNano()}
+                />
+              )}
+              {(!nano || nano.status === 'unavailable') && (
+                <Button secondary icon="refresh-cw" label="Check availability" onPress={() => void refreshNano()} />
+              )}
+            </Glass>
             <Updates />
             <T color={C.dim} size={11} style={{ marginTop: 20, lineHeight: 17 }}>ClassNow · Your timetable is stored locally. No account or upload.</T>
           </>

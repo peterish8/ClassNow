@@ -55,33 +55,32 @@ internal object ImageNormalizer {
     private const val MAX_DECODE_SIDE = 2400
     private const val MAX_UPSCALE_SIDE = 1800
 
-    fun prepare(context: Context, uri: String): NormalizedImage {
+    fun decodeOriented(context: Context, uri: String, maxSide: Int = MAX_DECODE_SIDE): Bitmap {
         val parsed = Uri.parse(uri)
-        val warnings = mutableListOf<String>()
-
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         open(context, parsed).use { BitmapFactory.decodeStream(it, null, bounds) }
         require(bounds.outWidth > 0 && bounds.outHeight > 0) { "That file is not a readable image." }
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / sample > MAX_DECODE_SIDE) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
         val decoded = open(context, parsed).use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
                 inSampleSize = sample
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             })
         } ?: error("The image could not be decoded.")
+        val oriented = applyOrientation(decoded, readOrientation(context, parsed))
+        if (oriented !== decoded) decoded.recycle()
+        return oriented
+    }
 
-        var bitmap = decoded
+    fun prepare(context: Context, uri: String): NormalizedImage {
+        val parsed = Uri.parse(uri)
+        val warnings = mutableListOf<String>()
+        val exifRotation = readOrientation(context, parsed)
+        var bitmap = decodeOriented(context, uri, MAX_DECODE_SIDE)
         var transform = ImageTransform.IDENTITY
-        val sourceWidth: Int
-        val sourceHeight: Int
-        val exifRotation: Int
-
-        val orientation = readOrientation(context, parsed)
-        exifRotation = orientation
-        bitmap = applyOrientation(bitmap, orientation)
-        sourceWidth = bitmap.width
-        sourceHeight = bitmap.height
+        val sourceWidth = bitmap.width
+        val sourceHeight = bitmap.height
 
         var luminance = ImagePixels.luminance(bitmap)
 
@@ -98,7 +97,7 @@ internal object ImageNormalizer {
                 )
                 if (mapping != null) {
                     transform = transform.then(mapping)
-                    if (bitmap !== decoded) bitmap.recycle()
+                    bitmap.recycle()
                     bitmap = rectified
                     luminance = ImagePixels.luminance(bitmap)
                     perspectiveCorrected = true

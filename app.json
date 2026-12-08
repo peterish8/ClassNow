@@ -2,14 +2,14 @@
   "expo": {
     "name": "ClassNow",
     "slug": "classnow",
-    "version": "2.0.1",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "platforms": ["android"],
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.classnow.app",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "backgroundColor": "#101318"

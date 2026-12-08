@@ -11,6 +11,8 @@ import expo.modules.classnow.pipeline.ImportJson
 import expo.modules.classnow.pipeline.TimetableImportEngine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 
 class ClassNowModule : Module() {
@@ -21,7 +23,10 @@ class ClassNowModule : Module() {
 
     override fun definition() = ModuleDefinition {
         Name("ClassNow")
-        OnDestroy { Ocr.release() }
+        OnDestroy {
+            Ocr.release()
+            Nano.release()
+        }
         Function("loadSchedule"){Scheduler.load(ctx)}
         Function("loadDictionary"){Scheduler.dictionary(ctx)}
         AsyncFunction("saveDictionary"){json:String->Scheduler.setDictionary(ctx,json)}
@@ -43,6 +48,13 @@ class ClassNowModule : Module() {
         // Targeted rescan of one region, used by the review screen.
         AsyncFunction("readCell") { uri: String, left: Double, top: Double, right: Double, bottom: Double ->
             importEngine.readCell(ctx, uri, left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+        }
+
+        AsyncFunction("nanoStatus") { runBlocking(Dispatchers.IO) { Nano.status(ctx) } }
+        AsyncFunction("setNanoEnabled") { enabled: Boolean -> Scheduler.setNano(ctx, enabled) }
+        AsyncFunction("downloadNano") { runBlocking(Dispatchers.IO) { Nano.download(ctx) } }
+        AsyncFunction("scanNano") { uri: String, fallbackMonday: String ->
+            runBlocking(Dispatchers.IO) { Nano.scan(ctx, uri, fallbackMonday) }
         }
 
         Function("ocrInfo") {

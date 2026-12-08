@@ -42,6 +42,7 @@ import { pad, shift, stamp, validDate } from './timetable/calendar';
 
 export { classifyText as classify } from './timetable/semanticParser';
 export { parseDocument } from './timetable/parser';
+export { parseNanoDocument } from './timetable/nano';
 export { validateWeek as validate, evaluateImport, isAllDayStatus } from './timetable/validation';
 export { CorrectionDictionary } from './timetable/dictionary';
 
