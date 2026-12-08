@@ -165,6 +165,10 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
     }
   }, []);
 
+  useEffect(() => {
+    if (page === 'settings') void refreshNano();
+  }, [page, refreshNano]);
+
   const readStatus = useCallback(() => {
     try {
       setStatus(JSON.parse(engine().status()));
@@ -250,48 +254,54 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
       if (result.canceled) return;
       const image = result.assets[0].uri;
       setBusy(true);
-      const runNano = async (sourceUri: string, dictionary: CorrectionDictionary) => {
-        const rawNano = await engine().scanNano(sourceUri, monday());
-        const nanoParsed = parseNanoDocument(rawNano, monday(), dictionary);
-        const nanoAssessment = evaluateImport(nanoParsed);
-        if (!nanoParsed.week.events.length) {
-          showDraft({ week: 1, startDate: monday(), events: [] }, ['Gemini Nano could not extract sessions from this image.', ...nanoAssessment.warnings], sourceUri);
-          return;
-        }
-        showDraft(nanoParsed.week, nanoParsed.warnings, sourceUri, null, nanoParsed);
+      const dictionary = CorrectionDictionary.fromJSON(engine().loadDictionary());
+
+      // Gemini Nano goes first once it has been downloaded on this device; the
+      // pixel pipeline only runs when Nano is unavailable or returns nothing.
+      const runNano = async (): Promise<boolean> => {
+        const parsed = parseNanoDocument(await engine().scanNano(image, monday()), monday(), dictionary);
+        if (!parsed.week.events.length) return false;
+        showDraft(parsed.week, parsed.warnings, image, null, parsed);
+        return true;
       };
 
-      try {
-        const raw = await engine().scan(image);
-        const document = JSON.parse(raw) as ScanDocument;
-        const dictionary = CorrectionDictionary.fromJSON(engine().loadDictionary());
+      const runPixelScan = async (): Promise<{ document: ScanDocument; warnings: string[] } | null> => {
+        const document = JSON.parse(await engine().scan(image)) as ScanDocument;
         const parsed = parseDocument(document, monday(), dictionary);
         const assessment = evaluateImport(parsed);
         const empty = assessment.status === 'UNREADABLE_IMAGE' || assessment.status === 'UNSUPPORTED_LAYOUT' || !parsed.week.events.length;
-        if (empty) {
-          const currentNano = nano ?? (JSON.parse(await engine().nanoStatus()) as NanoStatus);
-          setNano(currentNano);
-          if (currentNano.status === 'available' && currentNano.enabled) {
-            try {
-              await runNano(image, dictionary);
-              return;
-            } catch (nanoError) {
-              console.warn('[ClassNow Gemini Nano]', nanoError);
-              showDraft(
-                { week: 1, startDate: monday(), events: [] },
-                ['Automatic extraction could not identify the timetable.', `Gemini Nano fallback failed: ${message(nanoError)}`, ...assessment.warnings],
-                image,
-                document,
-              );
-              return;
-            }
-          }
-          const extra = currentNano.status === 'downloadable'
-            ? ['Download Gemini Nano in Settings to read borderless timetables.']
-            : [];
-          showDraft({ week: 1, startDate: monday(), events: [] }, ['Automatic extraction could not identify the timetable. Use the image to enter the schedule manually.', ...extra, ...assessment.warnings], image, document);
-        } else {
-          showDraft(parsed.week, parsed.warnings, image, document, parsed);
+        if (empty) return { document, warnings: assessment.warnings };
+        showDraft(parsed.week, parsed.warnings, image, document, parsed);
+        return null;
+      };
+
+      const currentNano = JSON.parse(await engine().nanoStatus()) as NanoStatus;
+      setNano(currentNano);
+      const nanoReady = currentNano.status === 'available' && currentNano.enabled;
+      let nanoError: string | null = null;
+      if (nanoReady) {
+        try {
+          if (await runNano()) return;
+        } catch (error) {
+          console.warn('[ClassNow Gemini Nano]', error);
+          nanoError = message(error);
+        }
+      }
+
+      try {
+        const failed = await runPixelScan();
+        if (failed) {
+          const extra = nanoError
+            ? [`Gemini Nano could not read this image: ${nanoError}`]
+            : currentNano.status === 'downloadable'
+              ? ['Download Gemini Nano in Settings to read tricky timetables.']
+              : [];
+          showDraft(
+            { week: 1, startDate: monday(), events: [] },
+            ['Automatic extraction could not identify the timetable. Use the image to enter the schedule manually.', ...extra, ...failed.warnings],
+            image,
+            failed.document,
+          );
         }
       } catch (error) {
         console.warn('[ClassNow OCR scan]', error);
@@ -772,9 +782,11 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
                 )}
               </View>
               <T color={C.muted} size={11} style={{ lineHeight: 17 }}>
-                Uses Android AICore on supported phones when the offline table scanner cannot read a layout.
+                Uses Android AICore on supported phones. Once downloaded, Gemini Nano reads every timetable first and the offline table scanner is used only if it fails.
               </T>
-              {(nano?.status === 'downloadable' || downloadingNano || nano?.status === 'downloading') && (
+              {nano?.status === 'available' ? (
+                <Button secondary icon="refresh-cw" label="Check again" onPress={() => void refreshNano()} />
+              ) : (
                 <Button
                   icon="download"
                   label={downloadingNano || nano?.status === 'downloading' ? 'Downloading…' : 'Download Gemini Nano'}
@@ -782,9 +794,10 @@ function Root({ onThemeChange }: { onThemeChange: (theme: ThemeMode) => void }) 
                   onPress={() => void downloadNano()}
                 />
               )}
-              {(!nano || nano.status === 'unavailable') && (
+              {nano?.status !== 'available' && (
                 <Button secondary icon="refresh-cw" label="Check availability" onPress={() => void refreshNano()} />
               )}
+              {!!nano?.error && <T size={11} color={C.notice} style={{ lineHeight: 16 }}>{nano.error}</T>}
             </Glass>
             <Updates />
             <T color={C.dim} size={11} style={{ marginTop: 20, lineHeight: 17 }}>ClassNow · Your timetable is stored locally. No account or upload.</T>

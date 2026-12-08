@@ -46,8 +46,16 @@ internal object Nano {
     suspend fun download(context: Context): String {
         val m = model()
         when (m.checkStatus()) {
-            FeatureStatus.AVAILABLE -> return status(context)
-            FeatureStatus.UNAVAILABLE -> error("Gemini Nano is not supported on this device.")
+            FeatureStatus.AVAILABLE -> {
+                Scheduler.setNano(context, true)
+                return status(context)
+            }
+            FeatureStatus.UNAVAILABLE -> error(
+                "Gemini Nano is not available on this phone. It needs Android AICore on a supported device " +
+                    "(Pixel 8 or newer, Galaxy S24 or newer and similar).",
+            )
+            FeatureStatus.DOWNLOADING -> return status(context)
+            else -> Unit
         }
         downloading = true
         downloadedBytes = 0L
@@ -70,6 +78,7 @@ internal object Nano {
         } finally {
             downloading = false
         }
+        if (m.checkStatus() == FeatureStatus.AVAILABLE) Scheduler.setNano(context, true)
         return status(context)
     }
 
