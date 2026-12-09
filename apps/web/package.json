@@ -1,0 +1,10 @@
+{
+  "name": "classnow-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ClassNow website: send a timetable photo or PDF from a laptop to the phone.",
+  "scripts": {
+    "dev": "npx serve . -l 3000",
+    "deploy": "vercel deploy --prod"
+  }
+}

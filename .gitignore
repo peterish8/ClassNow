@@ -1,12 +1,12 @@
 node_modules/
 .expo/
 .freebuff/
-/android/
-/modules/classnow-native/android/build/
-/modules/classnow-native/android/.gradle/
-/modules/classnow-native/android/.cxx/
+/apps/mobile/android/
+/apps/mobile/modules/classnow-native/android/build/
+/apps/mobile/modules/classnow-native/android/.gradle/
+/apps/mobile/modules/classnow-native/android/.cxx/
 .test-build/
-/dist/
+/apps/mobile/dist/
 *.apk
 *.p12
 *.pfx
@@ -18,3 +18,13 @@ node_modules/
 .env.*
 credentials.json
 local.properties
+
+# Monorepo extras
+.backup-*/
+.revyl/
+.cloud-attachments/
+.freebuff/
+.vercel/
+.wrangler/
+services/cloud/node_modules/
+.reanimate/

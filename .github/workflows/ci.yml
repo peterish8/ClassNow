@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+defaults:
+  run:
+    working-directory: apps/mobile
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -15,6 +18,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
@@ -27,6 +31,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,4 +42,19 @@ jobs:
       - run: npm run prebuild:android
       - run: chmod +x android/gradlew
       - run: ./gradlew :classnow-native:testDebugUnitTest --no-daemon
-        working-directory: android
+        working-directory: apps/mobile/android
+
+  cloud:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/cloud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/cloud/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck

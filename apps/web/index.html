@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Send a timetable photo or PDF from your laptop to ClassNow on your phone.">
+<meta name="theme-color" content="#050506">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234C8DFF'/%3E%3Crect x='9' y='10' width='14' height='3' rx='1.5' fill='white'/%3E%3Crect x='9' y='15' width='14' height='3' rx='1.5' fill='white'/%3E%3Crect x='9' y='20' width='9' height='3' rx='1.5' fill='white' opacity='.6'/%3E%3C/svg%3E">
+<title>ClassNow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050506; --surface: #151517; --raised: #232326; --line: #26262A;
+    --edge: rgba(255,255,255,0.06); --edge-top: rgba(255,255,255,0.09);
+    --text: #FFFFFF; --muted: #A1A1A6; --dim: #6E6E73;
+    --accent: #4C8DFF; --accent-soft: rgba(76,141,255,0.16); --danger: #FF6B6B; --notice: #FFC861;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 500 15px/1.5 Manrope, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px 80px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 40px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 19px; letter-spacing: -0.02em; }
+  .mark { width: 28px; height: 28px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; }
+  .mark span { width: 12px; height: 3px; border-radius: 2px; background: #fff; box-shadow: 0 -5px 0 #fff, 0 5px 0 rgba(255,255,255,0.6); }
+  h1 { font-size: 34px; line-height: 1.1; letter-spacing: -0.035em; font-weight: 600; margin: 0 0 10px; }
+  p.lead { color: var(--muted); margin: 0 0 28px; max-width: 520px; }
+  .card { background: var(--surface); border: 1px solid var(--edge); border-top-color: var(--edge-top); border-radius: 24px; padding: 22px; }
+  .row { display: flex; gap: 10px; align-items: center; }
+  input.code { flex: 1; min-width: 0; background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 14px; padding: 14px 16px; font: 600 18px/1 Manrope, monospace; letter-spacing: 0.12em; text-transform: uppercase; outline: none; transition: border-color .15s; }
+  input.code:focus { border-color: var(--accent); }
+  button { font: 600 15px/1 Manrope, sans-serif; border: 0; border-radius: 999px; padding: 14px 22px; cursor: pointer; transition: transform .12s ease, opacity .15s, background .15s; }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: .45; cursor: default; }
+  .primary { background: var(--accent); color: #fff; }
+  .primary:hover:not(:disabled) { background: #5E99FF; }
+  .quiet { background: transparent; color: var(--muted); padding: 10px 12px; }
+  .quiet:hover { color: var(--text); }
+  .hint { color: var(--dim); font-size: 13px; margin-top: 12px; }
+  .error { color: var(--danger); font-size: 13px; margin-top: 10px; min-height: 18px; }
+  .drop { display: grid; place-items: center; text-align: center; gap: 6px; padding: 56px 20px; border: 1.5px dashed #34343A; border-radius: 24px; background: var(--surface); cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.over, .drop:hover { border-color: var(--accent); background: #17181C; }
+  .drop strong { font-size: 17px; font-weight: 600; }
+  .drop small { color: var(--muted); font-size: 13px; }
+  .icon { width: 48px; height: 48px; border-radius: 14px; background: var(--accent-soft); display: grid; place-items: center; margin-bottom: 8px; }
+  .status { display: flex; align-items: center; gap: 12px; }
+  .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--raised); border-top-color: var(--accent); animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .days { display: grid; gap: 10px; margin: 18px 0; }
+  .day h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .entry { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--raised); border-radius: 14px; margin-bottom: 6px; }
+  .entry .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; width: 150px; flex-shrink: 0; }
+  .entry .what { flex: 1; min-width: 0; }
+  .entry .who { color: var(--dim); font-size: 12px; }
+  .entry.soft { background: transparent; border: 1px solid var(--line); }
+  .entry button { padding: 6px 10px; font-size: 12px; }
+  .summary { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .summary h2 { margin: 0; font-size: 22px; letter-spacing: -0.02em; font-weight: 600; }
+  .done { display: flex; gap: 14px; align-items: center; }
+  .tick { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; flex-shrink: 0; }
+  .hidden { display: none !important; }
+  footer { margin-top: 28px; display: flex; justify-content: space-between; align-items: center; color: var(--dim); font-size: 13px; }
+  .fade { animation: fade .25s ease both; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .fade, .spinner { animation: none; } button { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><div class="mark"><span></span></div>ClassNow</div>
+    <span id="linkedBadge" class="hint hidden" style="margin:0">Linked to your phone</span>
+  </header>
+
+  <section id="link" class="hidden fade">
+    <h1>Send timetables from your laptop</h1>
+    <p class="lead">Link this browser to your phone once. After that, drop a photo or PDF here and it goes straight to ClassNow.</p>
+    <div class="card">
+      <form id="linkForm" class="row">
+        <input id="code" class="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" maxlength="14" aria-label="Link code">
+        <button class="primary" id="linkBtn" type="submit">Link</button>
+      </form>
+      <div id="linkError" class="error" role="alert"></div>
+      <div class="hint">On your phone: ClassNow → Settings → Use on a laptop. This browser remembers the link.</div>
+    </div>
+  </section>
+
+  <section id="upload" class="hidden fade">
+    <h1>Import a timetable</h1>
+    <p class="lead">A photo, a screenshot or the PDF your college sends. You check it here, then on the phone.</p>
+    <label id="drop" class="drop" tabindex="0">
+      <div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4C8DFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+      <strong>Drop a photo or PDF</strong>
+      <small>or click to choose · JPG, PNG, WebP or PDF</small>
+      <input id="file" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
+    </label>
+    <div id="uploadError" class="error" role="alert"></div>
+  </section>
+
+  <section id="reading" class="hidden fade">
+    <div class="card status"><div class="spinner"></div><div><strong id="readingName">Reading…</strong><div class="hint" style="margin:2px 0 0">Usually 5 to 30 seconds</div></div></div>
+  </section>
+
+  <section id="review" class="hidden fade">
+    <div class="summary">
+      <h2 id="reviewTitle">Week</h2>
+      <span class="hint" id="reviewCount" style="margin:0"></span>
+    </div>
+    <div id="days" class="days"></div>
+    <div class="row" style="justify-content:space-between">
+      <button class="quiet" id="again">Use another file</button>
+      <button class="primary" id="send">Send to phone</button>
+    </div>
+    <div id="sendError" class="error" role="alert"></div>
+  </section>
+
+  <section id="sent" class="hidden fade">
+    <div class="card done">
+      <div class="tick"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+      <div><strong>Sent to your phone</strong><div class="hint" style="margin:2px 0 0">Open ClassNow: it shows the timetable to check and save.</div></div>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="quiet" id="another">Send another</button></div>
+  </section>
+
+  <footer id="foot" class="hidden"><span>Images go to Gemini, OpenRouter or Groq to be read.</span><button class="quiet" id="unlink">Unlink this browser</button></footer>
+</main>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  // The cloud Worker that reads timetables and holds the phone inbox.
+  var API = 'https://classnow-cloud.fitsync-ojt.workers.dev';
+  var KEY = 'classnow-link';
+  var sections = ['link', 'upload', 'reading', 'review', 'sent'];
+  var current = null;
+  var DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+  function show(name) {
+    sections.forEach(function (s) { $(s).classList.toggle('hidden', s !== name); });
+    var linked = !!localStorage.getItem(KEY);
+    $('foot').classList.toggle('hidden', !linked);
+    $('linkedBadge').classList.toggle('hidden', !linked);
+  }
+  function clean(v) { return (v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+  function post(path, body, code) {
+    return fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-link-code': code || localStorage.getItem(KEY) || '' }, body: body ? JSON.stringify(body) : '{}' });
+  }
+
+  $('code').addEventListener('input', function (e) {
+    var c = clean(e.target.value).slice(0, 12);
+    e.target.value = c.replace(/(.{4})(?=.)/g, '$1-');
+  });
+  $('linkForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var code = clean($('code').value);
+    $('linkError').textContent = '';
+    if (code.length !== 12) { $('linkError').textContent = 'The code has 12 letters and numbers.'; return; }
+    $('linkBtn').disabled = true;
+    post('/web/check', null, code).then(function (r) {
+      if (r.ok) { localStorage.setItem(KEY, code); show('upload'); }
+      else if (r.status === 429) $('linkError').textContent = 'Too many tries. Wait an hour and try again.';
+      else $('linkError').textContent = 'That code isn’t linked. Check it on your phone.';
+    }).catch(function () { $('linkError').textContent = 'No connection. Try again.'; })
+      .then(function () { $('linkBtn').disabled = false; });
+  });
+  $('unlink').addEventListener('click', function () { localStorage.removeItem(KEY); $('code').value = ''; show('link'); });
+
+  function toBase64(blob) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      r.onload = function () { resolve(String(r.result).split(',')[1]); };
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+  // Photos are resized like the app does; PDFs go as they are.
+  function prepare(file) {
+    if (file.type === 'application/pdf') return toBase64(file).then(function (b) { return { b64: b, type: 'application/pdf' }; });
+    return createImageBitmap(file).then(function (bmp) {
+      var scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      var c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.85); });
+    }).then(toBase64).then(function (b) { return { b64: b, type: 'image/jpeg' }; });
+  }
+  function monday() {
+    var d = new Date(); var day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function read(file) {
+    $('uploadError').textContent = '';
+    if (!file) return;
+    var okType = /^image\/(jpeg|png|webp)$/.test(file.type) || file.type === 'application/pdf';
+    if (!okType) { $('uploadError').textContent = 'Use a JPG, PNG, WebP or PDF file.'; return; }
+    if (file.size > 3 * 1024 * 1024 && file.type === 'application/pdf') { $('uploadError').textContent = 'That PDF is over 3 MB. Export just the timetable page.'; return; }
+    $('readingName').textContent = 'Reading ' + file.name + '…';
+    show('reading');
+    prepare(file).then(function (p) {
+      return post('/web/extract', { imageBase64: p.b64, mimeType: p.type, fallbackMonday: monday() });
+    }).then(function (r) {
+      if (r.status === 401) { localStorage.removeItem(KEY); show('link'); throw new Error('This browser is no longer linked. Enter the code again.'); }
+      if (r.status === 429) throw new Error('Too many imports this hour. Try again later.');
+      return r.json().then(function (data) {
+        if (!r.ok || !data.result) throw new Error('Couldn’t read a timetable from that file. Try a clearer image of the whole table.');
+        current = data; render(data.result); show('review');
+      });
+    }).catch(function (err) {
+      if (!localStorage.getItem(KEY)) { $('linkError').textContent = err.message; return; }
+      show('upload'); $('uploadError').textContent = err.message || 'Something went wrong. Try again.';
+    });
+  }
+
+  // 24-hour "14:05" from the reader becomes "2:05 PM".
+  function ampm(t) {
+    var p = t.split(':'); var h = Number(p[0]);
+    return ((h + 11) % 12 + 1) + ':' + p[1] + ' ' + (h < 12 ? 'AM' : 'PM');
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function render(result) {
+    var events = result.events.slice().sort(function (a, b) { return DAYS.indexOf(a.day) - DAYS.indexOf(b.day) || a.start.localeCompare(b.start); });
+    result.events = events;
+    $('reviewTitle').textContent = result.weekTitle || 'Your timetable';
+    var classes = events.filter(function (e) { return e.kind === 'class'; }).length;
+    $('reviewCount').textContent = classes + ' classes · ' + events.length + ' entries';
+    var root = $('days'); root.textContent = '';
+    DAYS.forEach(function (day) {
+      var list = events.filter(function (e) { return e.day === day; });
+      if (!list.length) return;
+      var box = el('div', 'day');
+      var first = list[0].date ? new Date(list[0].date + 'T00:00') : null;
+      box.appendChild(el('h3', null, day.charAt(0).toUpperCase() + day.slice(1) + (first ? ' · ' + first.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '')));
+      list.forEach(function (e) {
+        var row = el('div', 'entry' + (e.kind === 'class' ? '' : ' soft'));
+        row.appendChild(el('span', 'time', e.kind === 'status' ? 'All day' : ampm(e.start) + ' – ' + ampm(e.end)));
+        var what = el('div', 'what');
+        what.appendChild(el('div', null, e.subject));
+        var who = [e.faculty, e.room].filter(Boolean).join(' · ');
+        if (who) what.appendChild(el('div', 'who', who));
+        row.appendChild(what);
+        var remove = el('button', 'quiet', 'Remove');
+        remove.setAttribute('aria-label', 'Remove ' + e.subject + ' on ' + day);
+        remove.addEventListener('click', function () { result.events.splice(result.events.indexOf(e), 1); render(result); });
+        row.appendChild(remove);
+        box.appendChild(row);
+      });
+      root.appendChild(box);
+    });
+  }
+
+  $('send').addEventListener('click', function () {
+    if (!current) return;
+    $('send').disabled = true; $('sendError').textContent = '';
+    post('/web/send', { provider: current.provider, model: current.model, result: current.result }).then(function (r) {
+      if (!r.ok) throw new Error();
+      show('sent');
+    }).catch(function () { $('sendError').textContent = 'Couldn’t send. Try again.'; })
+      .then(function () { $('send').disabled = false; });
+  });
+  $('again').addEventListener('click', function () { show('upload'); });
+  $('another').addEventListener('click', function () { show('upload'); });
+
+  var drop = $('drop');
+  drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+  $('file').addEventListener('change', function (e) { read(e.target.files[0]); e.target.value = ''; });
+  ['dragenter', 'dragover'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (t) { drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) { read(e.dataTransfer.files[0]); });
+  document.addEventListener('paste', function (e) { var f = e.clipboardData && e.clipboardData.files[0]; if (f && !$('upload').classList.contains('hidden')) read(f); });
+
+  show(localStorage.getItem(KEY) ? 'upload' : 'link');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+{"extends":"expo/tsconfig.base","compilerOptions":{"strict":true,"noUncheckedIndexedAccess":false},"exclude":["node_modules",".test-build",".backup-ocr-fix",".backup-ui-redesign"]}
