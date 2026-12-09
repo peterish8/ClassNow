@@ -18,7 +18,6 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { useFonts, Manrope_500Medium, Manrope_600SemiBold } from '@expo-google-fonts/manrope';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import {
@@ -113,7 +112,6 @@ function savedTheme(): ThemeMode {
 }
 
 export default function App() {
-  const [fontsLoaded, fontError] = useFonts({ ManropeMedium: Manrope_500Medium, ManropeSemiBold: Manrope_600SemiBold });
   const [intro, setIntro] = useState(true);
   const dismissIntro = useCallback(() => setIntro(false), []);
   const [theme, setTheme] = useState<ThemeMode>(savedTheme);
@@ -136,14 +134,8 @@ export default function App() {
     <SafeAreaProvider>
       <ThemeProvider value={theme}>
         <StatusBar style={intro || theme === 'dark' ? 'light' : 'dark'} />
-        {fontsLoaded || fontError ? (
-          <>
-            <Root onThemeChange={changeTheme} />
-            {intro && <Intro onDone={dismissIntro} />}
-          </>
-        ) : (
-          <View style={{ flex: 1, backgroundColor: '#000' }} />
-        )}
+        <Root onThemeChange={changeTheme} />
+        {intro && <Intro onDone={dismissIntro} />}
       </ThemeProvider>
     </SafeAreaProvider>
   );

@@ -2,7 +2,7 @@
   "expo": {
     "name": "ClassNow",
     "slug": "classnow",
-    "version": "2.3.0",
+    "version": "2.3.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "platforms": [
@@ -11,7 +11,7 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.classnow.app",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "backgroundColor": "#EEF2F8"
@@ -37,6 +37,33 @@
     },
     "plugins": [
       "./scripts/with-black-launch.cjs",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "ManropeMedium",
+                "fontDefinitions": [
+                  {
+                    "path": "./node_modules/@expo-google-fonts/manrope/500Medium/Manrope_500Medium.ttf",
+                    "weight": 500
+                  }
+                ]
+              },
+              {
+                "fontFamily": "ManropeSemiBold",
+                "fontDefinitions": [
+                  {
+                    "path": "./node_modules/@expo-google-fonts/manrope/600SemiBold/Manrope_600SemiBold.ttf",
+                    "weight": 600
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
       [
         "expo-build-properties",
         {
